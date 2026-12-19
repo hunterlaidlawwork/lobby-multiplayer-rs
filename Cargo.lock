@@ -416,6 +416,7 @@ dependencies = [
 name = "lobby-core"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
  "rusqlite",
  "serde_json",
 ]

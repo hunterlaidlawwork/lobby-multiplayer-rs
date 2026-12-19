@@ -975,6 +975,7 @@ pub fn advertise_url(host: &str, port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
+#[cfg(not(windows))]
 fn default_ipv4() -> Result<String, ()> {
     let out = std::process::Command::new("sh")
         .arg("-c")
@@ -989,7 +990,47 @@ fn default_ipv4() -> Result<String, ()> {
     }
 }
 
+/// Windows: parse the `IPv4 Address ... : a.b.c.d` lines out of `ipconfig`. Loopback and
+/// APIPA (169.254.x.x, link-local) are skipped, matching the Unix `scope global` filter.
+/// Empty vec when `ipconfig` is missing or nothing parses — callers fall back to loopback.
+#[cfg(windows)]
+fn ipconfig_ipv4s() -> Vec<String> {
+    let out = match std::process::Command::new("ipconfig").output() {
+        Ok(o) => o,
+        Err(_) => return Vec::new(),
+    };
+    let mut ips: Vec<String> = Vec::new();
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        if !line.contains("IPv4") {
+            continue;
+        }
+        // Subnet mask / gateway / DNS lines can also hold IPv4 values; keep only the address.
+        if line.contains("Mask") || line.contains("Gateway") || line.contains("DNS") {
+            continue;
+        }
+        let val = match line.rsplit(':').next() {
+            Some(v) => v.trim(),
+            None => continue,
+        };
+        // Drop trailing annotations some Windows builds append, e.g. "(Preferred)".
+        let tok = val.split_whitespace().next().unwrap_or("");
+        if let Ok(v4) = tok.parse::<std::net::Ipv4Addr>() {
+            let s = v4.to_string();
+            if !v4.is_loopback() && !v4.is_link_local() && !ips.contains(&s) {
+                ips.push(s);
+            }
+        }
+    }
+    ips
+}
+
+#[cfg(windows)]
+fn default_ipv4() -> Result<String, ()> {
+    ipconfig_ipv4s().into_iter().next().ok_or(())
+}
+
 /// Every non-loopback IPv4 on this box, default-route first.
+#[cfg(not(windows))]
 pub fn local_ipv4s() -> Vec<String> {
     let mut ips: Vec<String> = Vec::new();
     if let Ok(ip) = default_ipv4() {
@@ -1010,6 +1051,12 @@ pub fn local_ipv4s() -> Vec<String> {
         }
     }
     ips
+}
+
+/// Every non-loopback IPv4 on this box, default-route first.
+#[cfg(windows)]
+pub fn local_ipv4s() -> Vec<String> {
+    ipconfig_ipv4s()
 }
 
 #[allow(dead_code)]

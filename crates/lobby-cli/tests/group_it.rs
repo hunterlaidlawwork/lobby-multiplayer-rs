@@ -1,6 +1,9 @@
 //! Integration tests for `lobby group ask`: profile discovery from a throwaway `~/.hermes`,
 //! relevance selection, parallel calls, `ASK <profile>` routing with a hop cap, chair synthesis
 //! and receipts, all driven through the real binary with a fake `hermes` shell script.
+//!
+//! The fake is a POSIX shell script, so these integration tests only run on unix.
+#![cfg(unix)]
 
 use serde_json::Value as Json;
 use std::path::{Path, PathBuf};

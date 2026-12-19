@@ -38,13 +38,29 @@ pub fn run_program(
     git_env: bool,
 ) -> std::io::Result<Out> {
     let mut cmd = Command::new(prog);
-    cmd.args(args)
-        .current_dir(cwd)
+    // cmd.exe does not understand the `\"` escaping std applies to arguments, so hand it the
+    // command line verbatim: `/S /C "<line>"` strips exactly the outer quotes.
+    #[cfg(windows)]
+    match args {
+        [flag, line] if prog == "cmd" && flag == "/C" => {
+            use std::os::windows::process::CommandExt;
+            cmd.args(["/S", "/C"]).raw_arg(format!("\"{line}\""));
+        }
+        _ => {
+            cmd.args(args);
+        }
+    }
+    #[cfg(not(windows))]
+    cmd.args(args);
+    cmd.current_dir(cwd)
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if git_env {
-        cmd.env("GIT_TERMINAL_PROMPT", "0").env("GIT_ASKPASS", "/bin/true");
+        cmd.env("GIT_TERMINAL_PROMPT", "0");
+        // `/bin/true` does not exist on Windows; GIT_TERMINAL_PROMPT=0 alone still stops the prompt.
+        #[cfg(unix)]
+        cmd.env("GIT_ASKPASS", "/bin/true");
     }
     for (k, v) in envs {
         cmd.env(k, v);
@@ -82,6 +98,10 @@ pub fn run_program(
             Some(s) => break Some(s),
             None => {
                 if timeout_secs != 0 && start.elapsed() >= Duration::from_secs(timeout_secs) {
+                    // On Windows `child.kill()` only ends the direct child (e.g. cmd.exe); take
+                    // down the whole tree it spawned so the pipes close.
+                    #[cfg(windows)]
+                    kill_tree(child.id());
                     let _ = child.kill();
                     timed_out = true;
                     break None;
@@ -96,7 +116,23 @@ pub fn run_program(
     Ok(Out { code, stdout, stderr, timed_out })
 }
 
+/// Force-kill a process and everything it spawned (`taskkill /T`). Windows only: the Unix path
+/// relies on `child.kill()` of the direct child, as before.
+#[cfg(windows)]
+fn kill_tree(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/F", "/T", "/PID", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 /// `bash -lc <cmd>` in `cwd` (how the Python runs accept / verify / exec / agent hooks).
+/// Windows has no guaranteed `bash` on PATH, so it runs `cmd /C <cmd>` instead: plain commands
+/// work natively, while bash-only syntax (`&&` besides cmd's, `$(...)`, `2>/dev/null`, quoting)
+/// is not interpreted — the callers' commands (verify / accept / exec / planner) are plain
+/// command lines, so they run unchanged.
+#[cfg(not(windows))]
 pub fn run_shell(
     cmd: &str,
     cwd: &Path,
@@ -105,4 +141,24 @@ pub fn run_shell(
     timeout_secs: u64,
 ) -> std::io::Result<Out> {
     run_program("bash", &["-lc".to_string(), cmd.to_string()], cwd, stdin, envs, timeout_secs, false)
+}
+
+#[cfg(windows)]
+pub fn run_shell(
+    cmd: &str,
+    cwd: &Path,
+    stdin: Option<&str>,
+    envs: &[(String, String)],
+    timeout_secs: u64,
+) -> std::io::Result<Out> {
+    run_program("cmd", &["/C".to_string(), cmd.to_string()], cwd, stdin, envs, timeout_secs, false)
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    #[test]
+    fn run_shell_keeps_quotes() {
+        let out = super::run_shell(r#"echo "a b""#, &std::env::temp_dir(), None, &[], 30).unwrap();
+        assert_eq!(out.stdout.trim(), r#""a b""#);
+    }
 }

@@ -239,17 +239,20 @@ pub fn wait_state(base: &str, id: i64, want: &str, ms: u64) -> bool {
     wait_until(ms, || if task_state(base, id).as_deref() == Some(want) { Some(()) } else { None }).is_some()
 }
 
+#[cfg(unix)]
 pub fn task(base: &str, id: i64) -> Json {
     let (_, j) = get_json(&format!("{base}/api/state"));
     j["tasks"].as_array().unwrap().iter().find(|t| t["id"].as_i64() == Some(id)).cloned().unwrap_or(Json::Null)
 }
 
 /// Run a worker for one task; returns its exit status.
+#[cfg(unix)]
 pub fn work_once(root: &Path, base: &str, token: &str, bot: &str, extra: &[&str]) -> Output {
     work_once_env(root, base, token, bot, extra, &[])
 }
 
 /// Run a worker for one task with explicit environment additions.
+#[cfg(unix)]
 pub fn work_once_env(root: &Path, base: &str, token: &str, bot: &str, extra: &[&str], envs: &[(&str, &str)]) -> Output {
     let dir = root.join(format!("w-{bot}"));
     let mut args: Vec<String> = vec![
@@ -272,6 +275,8 @@ pub fn work_once_env(root: &Path, base: &str, token: &str, bot: &str, extra: &[&
 }
 
 /// A stub command that reads the prompt on stdin and prints `reply` on stdout.
+/// A POSIX shell script, so unix-only.
+#[cfg(unix)]
 pub fn write_stub(dir: &Path, name: &str, reply: &str) -> String {
     let path = dir.join(name);
     let body = format!("#!/bin/sh\ncat > /dev/null\ncat <<'LOBBY_STUB_EOF'\n{reply}\nLOBBY_STUB_EOF\n");

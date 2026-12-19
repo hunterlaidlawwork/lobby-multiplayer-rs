@@ -7,6 +7,9 @@ mod common;
 use common::*;
 use serde_json::{json, Value as Json};
 
+// Tests that drive the server through POSIX shell commands (`--verify true`, `test -f`, stubs)
+// only run on unix.
+#[cfg(unix)]
 #[test]
 fn drain_happy_path_join_task_worker_merge() {
     let t = TempDir::new("drain");
@@ -45,6 +48,7 @@ fn drain_happy_path_join_task_worker_merge() {
     assert!(status.contains("merged"), "{status}");
 }
 
+#[cfg(unix)]
 #[test]
 fn touches_bounce_block_requeue_and_gate_side_patch_enforcement() {
     let t = TempDir::new("touches");
@@ -121,6 +125,7 @@ fn touches_bounce_block_requeue_and_gate_side_patch_enforcement() {
     assert!(!checkout.join("c.txt").exists());
 }
 
+#[cfg(unix)]
 fn git_ok(dir: &std::path::Path, args: &[&str]) {
     let out = git(dir, args);
     assert!(
@@ -206,6 +211,7 @@ fn fencing_claim_seq_and_lease_reap() {
     assert!(row.get("patch").is_none(), "{row}");
 }
 
+#[cfg(unix)]
 #[test]
 fn deps_validated_on_create_and_block_claims() {
     let t = TempDir::new("deps");
@@ -288,6 +294,7 @@ fn deps_validated_on_create_and_block_claims() {
     assert_eq!(c.unwrap()["id"], 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn roles_host_writes_only_and_gate_verify_only() {
     let t = TempDir::new("roles");
@@ -369,6 +376,7 @@ fn roles_host_writes_only_and_gate_verify_only() {
     assert_eq!(out.status.code(), Some(2));
 }
 
+#[cfg(unix)]
 fn base64_encode(b: &[u8]) -> String {
     let table = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
@@ -385,6 +393,7 @@ fn base64_encode(b: &[u8]) -> String {
     out
 }
 
+#[cfg(unix)]
 #[test]
 fn plan_goes_through_the_same_validator() {
     let t = TempDir::new("plan");
@@ -413,6 +422,7 @@ fn plan_goes_through_the_same_validator() {
     assert!(ev.iter().any(|e| e["kind"] == "plan.added" && e["data"]["count"] == 2), "{snap}");
 }
 
+#[cfg(unix)]
 #[test]
 fn brain_verdicts_and_auto_mode_done_gate_resume() {
     let t = TempDir::new("brain");
@@ -505,6 +515,7 @@ fn brain_verdicts_and_auto_mode_done_gate_resume() {
     let _ = join(&auto.base, "guest");
 }
 
+#[cfg(unix)]
 #[test]
 fn bundle_fallback_and_patch_submit() {
     let t = TempDir::new("bundle");
@@ -536,6 +547,7 @@ fn bundle_fallback_and_patch_submit() {
     assert!(String::from_utf8_lossy(&bare.stdout).contains("lobby #1: patch it"));
 }
 
+#[cfg(unix)]
 #[test]
 fn worker_profile_flag_and_env_fall_back_to_hermes() {
     let t = TempDir::new("worker-profile");
@@ -635,6 +647,7 @@ fn worker_profile_flag_and_env_fall_back_to_hermes() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("invalid profile name"));
 }
 
+#[cfg(unix)]
 #[test]
 fn brain_and_planner_profiles_reach_hermes() {
     let t = TempDir::new("server-profile");
@@ -792,6 +805,7 @@ fn http_parity_edges_brief_claim_strings_sse_and_room_zero() {
     assert!(got.contains(": lobby"), "{got}");
 }
 
+#[cfg(unix)]
 fn write_profile_stub(dir: &std::path::Path, name: &str, body: &str) -> String {
     let path = dir.join(name);
     std::fs::write(&path, body).unwrap();
@@ -938,10 +952,12 @@ fn join_accepts_invite_link_and_prints_worker_command() {
     assert!(out2.contains(&host), "{out2}");
 }
 
+#[cfg(unix)]
 fn marker_lines(p: &std::path::Path) -> usize {
     std::fs::read_to_string(p).map(|s| s.lines().count()).unwrap_or(0)
 }
 
+#[cfg(unix)]
 fn marker_stub(dir: &std::path::Path, marker: &std::path::Path, reply: &str) -> String {
     write_profile_stub(
         dir,
@@ -950,6 +966,7 @@ fn marker_stub(dir: &std::path::Path, marker: &std::path::Path, reply: &str) -> 
     )
 }
 
+#[cfg(unix)]
 #[test]
 fn toggles_default_on_auth_and_brain_disable_resume() {
     let t = TempDir::new("toggles-brain");
@@ -1032,6 +1049,7 @@ fn toggles_default_on_auth_and_brain_disable_resume() {
     assert!(marker_lines(&marker) >= 1, "stub should have run once the brain was toggled on");
 }
 
+#[cfg(unix)]
 #[test]
 fn auto_toggle_stops_and_resumes_auto_rounds() {
     let t = TempDir::new("toggles-auto");
@@ -1111,6 +1129,7 @@ fn auto_toggle_stops_and_resumes_auto_rounds() {
     assert!(again.is_some(), "auto did not resume the second time: {}", lobby.log_text());
 }
 
+#[cfg(unix)]
 #[test]
 fn planner_toggle_gates_plan_endpoint_and_cli_only_toggles_host() {
     let t = TempDir::new("toggles-planner");
@@ -1166,6 +1185,7 @@ fn planner_toggle_gates_plan_endpoint_and_cli_only_toggles_host() {
     assert_eq!(marker_lines(&marker), 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn no_flags_start_disabled_and_persist_across_restart() {
     let t = TempDir::new("toggles-off");

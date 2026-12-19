@@ -33,6 +33,26 @@ pub fn scratch_dir(prefix: &str) -> PathBuf {
         std::env::temp_dir().join(format!("{prefix}{}-{}", std::process::id(), lobby_core::store::random_hex(4)));
     let _ = std::fs::create_dir_all(&p);
     p = p.canonicalize().unwrap_or(p);
+    // Windows canonicalize() returns a verbatim path (`\\?\C:\...`) that git and
+    // other child tools reject ("could not create leading directories"); strip it.
+    #[cfg(windows)]
+    {
+        p = strip_verbatim(p);
+    }
+    p
+}
+
+/// Drops the `\\?\` verbatim prefix Windows canonicalize() adds, so child tools (git)
+/// accept the path. UNC verbatim paths (`\\?\UNC\server\share`) map back to `\\server\share`.
+#[cfg(windows)]
+fn strip_verbatim(p: std::path::PathBuf) -> std::path::PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return std::path::PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        return std::path::PathBuf::from(rest);
+    }
     p
 }
 

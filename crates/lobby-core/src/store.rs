@@ -55,11 +55,16 @@ pub fn now() -> f64 {
 
 /// Hex token from the OS random device, like Python's `secrets.token_hex`.
 pub fn random_hex(bytes: usize) -> String {
-    use std::io::Read;
     let mut buf = vec![0u8; bytes];
-    let ok = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).is_ok();
+    #[cfg(unix)]
+    let ok = {
+        use std::io::Read;
+        std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).is_ok()
+    };
+    #[cfg(not(unix))]
+    let ok = getrandom::getrandom(&mut buf).is_ok();
     if !ok {
-        // Extremely unlikely on Linux; mix the clock so we never return a constant token.
+        // Extremely unlikely; mix the clock so we never return a constant token.
         let mut x = (now().to_bits()).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         for b in buf.iter_mut() {
             x ^= x >> 12;
