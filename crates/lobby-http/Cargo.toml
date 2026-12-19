@@ -12,4 +12,4 @@ lobby-brain = { path = "../lobby-brain" }
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde_json = "1"
 tiny_http = "0.12"
-base64 = "0.22"
+base64 = "0.23"
